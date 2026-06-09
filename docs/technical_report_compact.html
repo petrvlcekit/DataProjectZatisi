@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Zatisi Customer Analytics App - Technical Report</title>
+  <style>
+    body {
+      font-family: Arial, Helvetica, sans-serif;
+      color: #1f2933;
+      line-height: 1.28;
+      max-width: 900px;
+      margin: 18px auto;
+      padding: 0 18px;
+      background: #ffffff;
+      font-size: 10.5pt;
+    }
+    h1, h2, h3 { color: #102a43; }
+    h1 {
+      font-size: 20pt;
+      border-bottom: 2px solid #bcccdc;
+      padding-bottom: 5px;
+      margin: 0 0 5px;
+    }
+    h2 {
+      font-size: 13.2pt;
+      margin: 15px 0 6px;
+      border-bottom: 1px solid #d9e2ec;
+      padding-bottom: 2px;
+    }
+    h3 {
+      font-size: 11.2pt;
+      margin: 10px 0 4px;
+    }
+    p { margin: 5px 0 8px; }
+    ul { margin: 4px 0 8px 20px; padding: 0; }
+    li { margin: 2px 0; }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      margin: 6px 0 10px;
+      font-size: 9.1pt;
+    }
+    th, td {
+      border: 1px solid #d9e2ec;
+      padding: 4px 6px;
+      vertical-align: top;
+    }
+    th {
+      background: #f0f4f8;
+      text-align: left;
+      color: #102a43;
+    }
+    code, pre {
+      background: #f0f4f8;
+      border-radius: 4px;
+      font-family: Consolas, "Courier New", monospace;
+    }
+    code { padding: 1px 3px; }
+    pre {
+      padding: 8px;
+      overflow-x: auto;
+      line-height: 1.2;
+      margin: 6px 0 10px;
+      font-size: 8.8pt;
+    }
+    .meta { color: #52606d; margin-top: 0; font-size: 9.5pt; }
+    .box {
+      border-left: 4px solid #829ab1;
+      background: #f8fafc;
+      padding: 7px 9px;
+      margin: 8px 0 10px;
+    }
+    .diagram {
+      border-collapse: separate;
+      border-spacing: 6px;
+      margin: 6px 0 12px;
+      font-size: 8.8pt;
+    }
+    .diagram td {
+      border: none;
+      text-align: center;
+      vertical-align: middle;
+      padding: 0;
+    }
+    .node {
+      border: 1px solid #bcccdc;
+      border-radius: 8px;
+      padding: 7px 8px;
+      background: #f8fafc;
+      min-height: 34px;
+    }
+    .node strong { color: #102a43; }
+    .source { background: #eef2ff; border-color: #9fb3ff; }
+    .process { background: #ecfdf5; border-color: #8bd5ad; }
+    .warehouse { background: #fff7ed; border-color: #f0b77b; }
+    .ml { background: #fdf2f8; border-color: #e9a8c5; }
+    .ui { background: #eff6ff; border-color: #8eb7e5; }
+    .arrow { color: #52606d; font-size: 15pt; font-weight: bold; }
+    .small { font-size: 8.6pt; color: #52606d; }
+    .two-col {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 8px 0;
+      margin: 0;
+    }
+    .two-col td {
+      border: none;
+      padding: 0;
+      width: 50%;
+    }
+    @media print {
+      body {
+        max-width: none;
+        margin: 9mm;
+        padding: 0;
+        font-size: 9.2pt;
+        line-height: 1.18;
+      }
+      h1 { font-size: 18pt; }
+      h2 { font-size: 12pt; margin-top: 10pt; }
+      h3 { font-size: 10.2pt; }
+      table { page-break-inside: avoid; font-size: 8.2pt; }
+      pre { white-space: pre-wrap; font-size: 8pt; }
+      .box, .diagram { page-break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <h1>Zatisi Customer Analytics App - Technical Report</h1>
+  <p class="meta">
+    <strong>Project:</strong> Local customer analytics, churn scoring, campaign impact analysis and marketing export for Zatisi Group<br>
+    <strong>Solution:</strong> Streamlit analytical interface backed by a local DuckDB warehouse and trained ML scoring layer<br>
+    <strong>Version:</strong> Local DuckDB + Streamlit + ML model + campaign analytics application, June 2026
+  </p>
+
+  <h2>1. Executive Summary</h2>
+  <p>
+    The Zatisi Customer Analytics App combines reservation, POS and email-campaign exports into a structured local analytical system. It supports churn-risk exploration, customer segmentation, campaign impact analysis, email engagement review, Customer 360 detail and export of selected customer groups for marketing action.
+  </p>
+  <p>
+    The technical design follows a warehouse-style architecture. CSV exports are imported and validated, normalized into staging, transformed into clean analytical entities, aggregated into customer features, scored by a trained model and published into a marketing mart consumed by Streamlit. This creates clear lineage and avoids dashboard logic depending directly on raw files.
+  </p>
+  <p>
+    The machine-learning layer is operational: it uses trained random-forest style artifacts for club and non-club customers and produces probability of return, churn risk and risk segment. The architecture is pragmatic for the current exported dataset and can later support stronger model calibration, additional features and retraining on historical snapshots.
+  </p>
+
+  <h2>2. Business And Technical Context</h2>
+  <table>
+    <tr><th>Source</th><th>Business meaning</th><th>Role in the app</th></tr>
+    <tr><td>Apetee</td><td>Reservations, restaurant, date/time, party size, status, segment.</td><td>Reservation behavior and customer population source.</td></tr>
+    <tr><td>SEPTIM/POS</td><td>Visits/accounts, ordered items, spend, restaurant/source key, lunch/dinner indicator.</td><td>Actual visit and spend behavior, especially strong for club customers.</td></tr>
+    <tr><td>Mailkit</td><td>Email sends, reads, clicks, bounces, unsubscribes, campaign metadata.</td><td>Email engagement, campaign analysis and mailing suppression signals.</td></tr>
+  </table>
+  <p>
+    The expected users are analysts and marketing team members. Analysts need controlled monthly imports and refreshes. Marketing users need a clear interface for identifying at-risk customers, understanding segments, evaluating campaigns and exporting target groups. The system is therefore designed as a local application that can run on a workstation, persist data in DuckDB and remain understandable without cloud infrastructure.
+  </p>
+
+  <h2>3. Architecture Diagram</h2>
+  <table class="diagram">
+    <tr>
+      <td><div class="node source"><strong>Source Systems</strong><br>Apetee<br>SEPTIM/POS<br>Mailkit</div></td>
+      <td class="arrow">→</td>
+      <td><div class="node process"><strong>Monthly CSV Import</strong><br>Streamlit upload or CLI<br><span class="small">file detection, validation, duplicate hash, period check</span></div></td>
+      <td class="arrow">→</td>
+      <td><div class="node warehouse"><strong>DuckDB Warehouse</strong><br>persistent local analytical database</div></td>
+    </tr>
+  </table>
+
+  <table class="diagram">
+    <tr>
+      <td><div class="node warehouse"><strong>Import Metadata</strong><br>import_batches<br>import_files</div></td>
+      <td class="arrow">→</td>
+      <td><div class="node warehouse"><strong>Staging</strong><br>stg_reservations<br>stg_orders<br>stg_mailkit_*</div></td>
+      <td class="arrow">→</td>
+      <td><div class="node warehouse"><strong>Core</strong><br>customers, reservations<br>orders, email events</div></td>
+      <td class="arrow">→</td>
+      <td><div class="node warehouse"><strong>Features</strong><br>features_customer_current</div></td>
+    </tr>
+    <tr>
+      <td colspan="7" class="arrow">↓</td>
+    </tr>
+    <tr>
+      <td colspan="2"><div class="node ml"><strong>ML Scoring</strong><br>score_customers_from_features.py<br><span class="small">club and non-club trained models</span></div></td>
+      <td class="arrow">→</td>
+      <td colspan="2"><div class="node warehouse"><strong>Marketing Mart</strong><br>mart_customer_marketing<br><span class="small">scores, features, campaign fields, recommendations</span></div></td>
+      <td class="arrow">→</td>
+      <td><div class="node ui"><strong>Streamlit UI</strong><br>analytics, campaigns<br>Customer 360, export</div></td>
+    </tr>
+  </table>
+
+  <h3>Architecture Rationale</h3>
+  <p>
+    The application is intentionally layered. Staging absorbs source-specific quirks, core represents stable business entities, features aggregate customer behavior, scoring applies the trained model and the mart provides a UI-ready contract. The same logical layers can later move to SQL Server or another centralized database without changing the business concept.
+  </p>
+
+  <h2>4. Tech Stack And Code Areas</h2>
+  <table>
+    <tr><th>Technology</th><th>Role</th><th>Reason</th></tr>
+    <tr><td>Python</td><td>Application, ETL and scoring language.</td><td>Strong data and ML ecosystem.</td></tr>
+    <tr><td>Streamlit</td><td>Local analytical UI.</td><td>Fast interactive dashboards without a separate frontend/backend stack.</td></tr>
+    <tr><td>DuckDB</td><td>Local analytical warehouse.</td><td>Persistent SQL database without a server requirement.</td></tr>
+    <tr><td>pandas</td><td>CSV parsing and transformations.</td><td>Flexible handling of messy source exports.</td></tr>
+    <tr><td>scikit-learn/joblib</td><td>Model artifacts and scoring.</td><td>Reliable loading and execution of trained model pipelines.</td></tr>
+  </table>
+  <table>
+    <tr><th>Path</th><th>Responsibility</th></tr>
+    <tr><td><code>app/</code></td><td>Streamlit UI and database-backed data access.</td></tr>
+    <tr><td><code>src/database/</code></td><td>DuckDB connection and schema.</td></tr>
+    <tr><td><code>src/imports/</code></td><td>File detection, preview, validation, period checks and staging import.</td></tr>
+    <tr><td><code>src/pipelines/</code></td><td>End-to-end refresh orchestration.</td></tr>
+    <tr><td><code>src/transformations/</code></td><td>Staging, core, feature and mart generation.</td></tr>
+    <tr><td><code>src/modeling/score_customers_from_features.py</code></td><td>Current runtime scoring path.</td></tr>
+  </table>
+
+  <h2>5. Data Lineage And Warehouse Layers</h2>
+  <table>
+    <tr><th>Layer</th><th>Main tables</th><th>Purpose</th></tr>
+    <tr><td>Import metadata</td><td><code>import_batches</code>, <code>import_files</code>, <code>import_validation_results</code></td><td>Tracks imported files, source system, status, period and validation messages.</td></tr>
+    <tr><td>Staging</td><td><code>stg_reservations</code>, <code>stg_orders</code>, <code>stg_mailkit_sends</code>, <code>stg_mailkit_responses</code>, <code>stg_mailkit_bounces</code></td><td>Normalizes source exports into consistent internal columns.</td></tr>
+    <tr><td>Core</td><td><code>core_customers</code>, <code>core_reservations</code>, <code>core_orders</code>, <code>core_order_items</code>, <code>core_email_*</code></td><td>Stable analytical entities independent of raw export quirks.</td></tr>
+    <tr><td>Features</td><td><code>features_customer_current</code></td><td>Current customer-level snapshot for analytics and scoring.</td></tr>
+    <tr><td>Scoring</td><td><code>ml_customer_churn_scores</code></td><td>Probability of return, churn risk, risk segment and metadata.</td></tr>
+    <tr><td>Marketing mart</td><td><code>mart_customer_marketing</code></td><td>Final Streamlit/export table with scores, features, campaign fields and recommended actions.</td></tr>
+  </table>
+  <p>
+    Customers enter analytics only through Apetee reservations or SEPTIM/POS visits. Mailkit enriches those customers with email activity, but Mailkit-only IDs do not create marketing mart rows. Reservation features describe recency, frequency, status and party size; POS features describe visits, spend and item behavior; Mailkit features describe sends, reads, clicks, bounces, unsubscribes and campaign timing.
+  </p>
+
+  <h2>6. Import Workflow And Data Quality</h2>
+  <p>
+    The import workflow supports monthly CSV exports. Users upload source files through Streamlit or pass them to the CLI refresh command. The system detects known schemas, validates required columns, reports warnings, checks file hashes, warns about period overlap and imports accepted rows into staging. The refresh then rebuilds core, features, scores and mart.
+  </p>
+  <table>
+    <tr><th>Control</th><th>Implementation</th><th>Business value</th></tr>
+    <tr><td>Schema detection</td><td>Known formats matched by required columns.</td><td>Prevents importing a wrong file into a wrong table.</td></tr>
+    <tr><td>Duplicate hash</td><td>Previously imported file hashes are detected.</td><td>Reduces double-loading risk.</td></tr>
+    <tr><td>Period overlap</td><td>New date ranges compared with existing imports.</td><td>Warns analysts about overlapping monthly batches.</td></tr>
+    <tr><td>Business warnings</td><td>Invalid dates, missing IDs, unknown source keys, unusual amounts and missing segments are reported.</td><td>Improves transparency of source quality.</td></tr>
+  </table>
+
+  <h2>7. Streamlit Application</h2>
+  <p>
+    The UI has two main sections: customer analysis and data import. Customer analysis reads one database-backed contract, <code>mart_customer_marketing</code>, through <code>app/data_access.py</code>. Import is separated so operational ingestion does not interfere with analysis.
+  </p>
+  <table>
+    <tr><th>View</th><th>Functionality</th></tr>
+    <tr><td>Overview</td><td>Risk distribution, contact priority, customer type and spend overview.</td></tr>
+    <tr><td>Analysis</td><td>Campaign impact, return dashboard, email influence, model validation, campaign performance and email-to-visit timing.</td></tr>
+    <tr><td>Churn explorer</td><td>Customer-level risk, spend and recency exploration.</td></tr>
+    <tr><td>Segmentation</td><td>Campaign segments, restaurant preferences and customer groups.</td></tr>
+    <tr><td>Email engagement</td><td>Email sends, reads, clicks, bounces, response rates and mailing eligibility.</td></tr>
+    <tr><td>Customer 360</td><td>Single-customer detail with risk, spend, reservations, email behavior and recommended action.</td></tr>
+    <tr><td>Export</td><td>Downloadable filtered customer table for campaign operations.</td></tr>
+  </table>
+  <p>
+    Campaign analysis uses latest campaign fields and post-email outcome signals generated in the DuckDB mart. It intentionally separates model validation target from campaign outcome: the ML target describes return in a fixed 180-day reservation window after the modeling cutoff, while campaign outcome describes activity after the latest email.
+  </p>
+
+  <h2>8. Machine Learning And Scoring</h2>
+  <p>
+    The ML layer scores customers after each refresh. It separates club and non-club customers because their data coverage differs: club customers more often have POS spend and item-level behavior, while non-club customers are often represented mainly by reservations. The active runtime scoring script is <code>src/modeling/score_customers_from_features.py</code>.
+  </p>
+  <table>
+    <tr><th>Output</th><th>Meaning</th></tr>
+    <tr><td><code>pravdepodobnost_navratu</code></td><td>Estimated probability that the customer returns.</td></tr>
+    <tr><td><code>churn_risk</code></td><td>Complementary risk score: <code>1 - probability of return</code>.</td></tr>
+    <tr><td><code>churn_segment</code></td><td>Low, medium or high risk band.</td></tr>
+    <tr><td><code>model_pouzity</code></td><td>Club or non-club scoring path.</td></tr>
+  </table>
+  <p>
+    Other modeling scripts in <code>src/modeling/</code> are retained as legacy/reference material from the original CSV workflow and are not called by the current DuckDB refresh pipeline. The current model is appropriate for the available exported dataset and provides usable scoring; future improvement can add historical snapshots, clearer labels, calibration, additional features and model comparisons.
+  </p>
+
+  <h2>9. Testing, Validation And User Testing</h2>
+  <table>
+    <tr><th>Test area</th><th>What is checked</th><th>Why it matters</th></tr>
+    <tr><td>Runtime syntax</td><td>Main runtime files parse successfully.</td><td>Prevents broken deployment from code edits.</td></tr>
+    <tr><td>Pipeline refresh</td><td>Core, features, scoring, mart and validation complete.</td><td>Confirms end-to-end data flow.</td></tr>
+    <tr><td>Customer uniqueness</td><td>Feature and mart tables contain one row per customer.</td><td>Protects UI counts and exports.</td></tr>
+    <tr><td>Probability validity</td><td>Risk and return probabilities stay within expected bounds.</td><td>Protects business interpretation.</td></tr>
+    <tr><td>UI data access</td><td>Streamlit loads the mart from DuckDB.</td><td>Confirms that views do not depend on legacy CSV exports.</td></tr>
+  </table>
+  <table>
+    <tr><th>User scenario</th><th>Expected behavior</th></tr>
+    <tr><td>Open dashboard</td><td>KPIs, filters and tabs load from local database.</td></tr>
+    <tr><td>Apply/reset filters</td><td>Counts, charts and tables update consistently.</td></tr>
+    <tr><td>Evaluate campaigns</td><td>Analysis tab shows return rate, email influence, rankings and timing.</td></tr>
+    <tr><td>Inspect a customer</td><td>Customer 360 shows risk, spend, reservations, email behavior and recommendation.</td></tr>
+    <tr><td>Import batch</td><td>Import page previews, warns, imports and runs refresh pipeline.</td></tr>
+    <tr><td>Export target group</td><td>Downloaded CSV matches the filtered customer selection.</td></tr>
+  </table>
+
+  <h2>10. Trade-Offs</h2>
+  <table>
+    <tr><th>Decision</th><th>Benefit</th><th>Trade-off</th></tr>
+    <tr><td>Local DuckDB</td><td>Standalone operation with strong analytical performance.</td><td>Not intended for concurrent multi-user database editing.</td></tr>
+    <tr><td>Manual monthly CSV import</td><td>Fits current source-system access and avoids premature infrastructure.</td><td>Requires discipline around batch periods and file quality.</td></tr>
+    <tr><td>Layered warehouse model</td><td>Clear lineage, debugging and migration path.</td><td>More moving parts than a single CSV dashboard.</td></tr>
+    <tr><td>Separate club/non-club scoring</td><td>Reflects different data coverage and behavior.</td><td>Two model paths must be maintained and interpreted carefully.</td></tr>
+    <tr><td>Mailkit as enrichment</td><td>Keeps analytics focused on restaurant customers.</td><td>Email-only audience analysis remains outside the main mart.</td></tr>
+  </table>
+
+  <h2>11. Deployment Recommendations</h2>
+  <p>
+    The recommended operational form is a local Windows package containing the codebase, documentation, trained model artifacts and optionally a local DuckDB database. Dependencies are installed into a local virtual environment and Streamlit opens in the user's browser. Planned helper scripts can reduce command-line work:
+  </p>
+  <pre>setup_windows.bat  -> create .venv and install requirements.txt
+run_windows.bat    -> run python -m streamlit run app/app.py</pre>
+  <p>
+    For a more mature setup, the same architecture can move to SQL Server or another central database if multiple users need shared access, centralized backup or scheduled ingestion.
+  </p>
+
+  <h2>12. Future Enhancements</h2>
+  <table>
+    <tr><th>Area</th><th>Enhancement</th></tr>
+    <tr><td>ML model</td><td>Add historical training snapshots, calibrate probabilities, compare models and tune thresholds with business feedback.</td></tr>
+    <tr><td>Campaign analytics</td><td>Refine attribution windows and compare email influence across future monthly batches.</td></tr>
+    <tr><td>Import governance</td><td>Add rollback, rejected-row quarantine and stronger business-key deduplication.</td></tr>
+    <tr><td>Business rules</td><td>Finalize Apetee status handling, POS segment interpretation and group/corporate visit rules.</td></tr>
+    <tr><td>Deployment</td><td>Add Windows setup/run scripts, dependency pinning and automated DuckDB backups before import.</td></tr>
+  </table>
+
+  <h2>13. Conclusion</h2>
+  <p>
+    The application is a functional local customer analytics product. It combines source-system exports into a structured DuckDB warehouse, provides a marketing-facing Streamlit interface, applies trained ML scoring, supports campaign impact analysis and prepares exportable customer selections. The solution fits the current local operating model while keeping a clean path toward stronger automation, richer ML and centralized deployment.
+  </p>
+
+  <h2>Appendix: Main Commands And Documentation</h2>
+  <pre>Install dependencies: .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+Run Streamlit:        .\.venv\Scripts\python.exe -m streamlit run app\app.py
+Run full refresh:     .\.venv\Scripts\python.exe -X utf8 -m src.pipelines.run_local_refresh
+Refresh with import:  .\.venv\Scripts\python.exe -X utf8 -m src.pipelines.run_local_refresh --import-file data\raw\some_export.csv</pre>
+  <p>
+    Main documentation: <code>docs/00_system_overview.md</code>, <code>docs/01_database_and_lineage.md</code>, <code>docs/02_imports_and_source_contracts.md</code>, <code>docs/03_ml_and_scoring.md</code>, <code>docs/04_backlog_and_cleanup.md</code>.
+  </p>
+</body>
+</html>

@@ -1,0 +1,50 @@
+﻿# Virtual environment
+.venv/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Client/source data - never commit real customer exports
+data/raw/*
+data/interim/*
+data/processed/*
+data/external/*
+data/imports/*
+data/artifacts/*
+reports/outputs/*
+
+# Keep placeholder directories
+!data/raw/.gitkeep
+!data/interim/.gitkeep
+!data/processed/.gitkeep
+!data/external/.gitkeep
+!data/artifacts/.gitkeep
+!reports/outputs/.gitkeep
+
+# Local DuckDB files are ignored by default, except the sanitized mock DB
+data/warehouse/*
+*.duckdb
+*.duckdb.wal
+!data/warehouse/zatisi_analytics.duckdb
+
+# Model artifacts are allowed in this repository only because they are non-sensitive demo artifacts.
+# Do not commit retrained production models without a separate privacy review.
+*.pkl
+
+# Environment variables
+.env
+*.env
+
+# IDE and OS files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
